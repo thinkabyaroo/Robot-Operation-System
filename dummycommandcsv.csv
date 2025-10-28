@@ -1,0 +1,3 @@
+﻿Description,Command
+check  ip,ipconfig
+whoami,whoami

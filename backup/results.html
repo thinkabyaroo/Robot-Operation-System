@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Command Results - Command Executor</title>
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+      rel="stylesheet"
+    />
+    <link
+      href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+      rel="stylesheet"
+    />
+    <style>  
+      body {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        min-height: 100vh;
+      }
+      .main-card {
+        border: none;
+        border-radius: 15px;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        backdrop-filter: blur(10px);
+        background: rgba(255, 255, 255, 0.95);
+      }
+      .header-section {
+        background: linear-gradient(45deg, #667eea, #764ba2);
+        border-radius: 15px 15px 0 0;
+        color: white;
+        padding: 2rem;
+      }
+      .btn-gradient {
+        background: linear-gradient(45deg, #6c757d, #495057);
+        border: none;
+        border-radius: 25px;
+        transition: all 0.3s ease;
+      }
+      .btn-gradient:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(108, 117, 125, 0.4);
+      }
+      .status-badge {
+        border-radius: 20px;
+        padding: 0.3rem 0.8rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+      }
+      .status-success {
+        background: linear-gradient(45deg, #28a745, #20c997);
+        color: white;
+      }
+      .status-error {
+        background: linear-gradient(45deg, #dc3545, #e74c3c);
+        color: white;
+      }
+      .status-neutral {
+        background: linear-gradient(45deg, #6c757d, #495057);
+        color: white;
+      }
+      .command-cell {
+        background: rgba(102, 126, 234, 0.1);
+        border-radius: 8px;
+        padding: 0.5rem;
+        font-family: "Courier New", monospace;
+        font-weight: 600;
+        color: #495057;
+      }
+      .output-cell {
+        max-width: 300px;
+        word-wrap: break-word;
+      }
+      .output-pre {
+        background: rgba(40, 167, 69, 0.1);
+        border-left: 4px solid #28a745;
+        padding: 0.75rem;
+        border-radius: 5px;
+        font-size: 0.9rem;
+        margin: 0;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+      .error-pre {
+        background: rgba(220, 53, 69, 0.1);
+        border-left: 4px solid #dc3545;
+        padding: 0.75rem;
+        border-radius: 5px;
+        font-size: 0.9rem;
+        margin: 0;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+      .stats-card {
+        background: rgba(255, 255, 255, 0.9);
+        border: none;
+        border-radius: 10px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+      }
+      .table-container {
+        border-radius: 0 0 15px 15px;
+        overflow: hidden;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container py-4">
+      <div class="row">
+        <div class="col-12">
+          <div class="card main-card">
+            <div class="header-section">
+              <div class="d-flex justify-content-between align-items-center">
+                <div>
+                  {% if show_error  %}
+                    <h1 class="mb-2">
+                      <i class="bi bi-list-check me-3"></i>
+                      Check Command Results
+                    </h1>
+                  {% else %}
+                    <h1 class="mb-2">
+                      <i class="bi bi-list-check me-3"></i>
+                      Execute Command Results
+                    </h1>
+                  {% endif %}
+                  
+                  <p class="mb-0 opacity-75">
+                    <i class="bi bi-clock me-2"></i>
+                    Processed {{ results|length }} command{{ 's' if
+                    results|length != 1 else '' }}
+                  </p>
+                </div>
+                
+                <div class="d-flex justify-content-between align-items-center">
+                  <div class="p-3">
+                    <select id="sheetFilter" class="form-select w-auto d-inline-block">
+                      <option value="all"><i class="bi bi-file-earmark-spreadsheet me2"></i> All Sheets</option>
+                      {% for sheet_name in results | map(attribute="sheet") | unique %}
+                        <option value="{{ sheet_name }}">{{ sheet_name }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                    {% if all_ok %}
+                        <a href="/" class="btn btn-light me-2">Back</a>
+                        <form method="post">
+                            <input type="hidden" name="action" value="execute"> 
+                            <button type="submit" class="btn btn-success">Execute</button>
+                        </form>
+                    {% elif only_cmd_not_found %}
+                        <a href="/" class="btn btn-danger">Exit</a>
+                    {% else %}
+                        <a href="/" class="btn btn-light me-2">Back</a>
+                        <button id="exportBtn" class="btn btn-success">
+                          <i class="bi bi-download me-1"></i> Export
+                        </button>
+                    {% endif %}
+                </div>
+                
+              </div>
+            </div>
+
+            <div class="card-body p-0">
+              <div class="row g-0 p-4">
+
+                {% set success_count = results|selectattr("exit_status", "equalto", 0)|list|length %}
+                {% set error_count = results|rejectattr("exit_status", "equalto", 0)|list|length %}
+                {% set total_count = results|length %}
+
+                <div class="col-md-4 mb-3">
+                  <div class="card stats-card text-center p-3">
+                    <i
+                      class="bi bi-check-circle text-success display-6 mb-2"
+                    ></i>
+                    <h4 class="text-success">{{ success_count }}</h4>
+                    {% if show_error  %}
+                    <small class="text-muted">Valid</small>
+                    {% else  %}
+                    <small class="text-muted">Successful</small>
+                    {% endif %}
+                  </div>
+                </div>
+                <div class="col-md-4 mb-3">
+                  <div class="card stats-card text-center p-3">
+                    <i class="bi bi-x-circle text-danger display-6 mb-2"></i>
+                    <h4 class="text-danger">{{ error_count }}</h4>
+                    <small class="text-muted">Errors</small>
+                  </div>
+                </div>
+                <div class="col-md-4 mb-3">
+                  <div class="card stats-card text-center p-3">
+                    <i class="bi bi-list-ul text-info display-6 mb-2"></i>
+                    <h4 class="text-info">{{ total_count }}</h4>
+                    <small class="text-muted">Total Commands</small>
+                  </div>
+                </div>
+              </div>
+
+              <div class="table-container">
+                <div class="table-responsive">
+                  <table class="table table-hover mb-0">
+                    <thead class="table-dark">
+                      <tr>
+                        <th scope="col" style="width: 5%">
+                          <i class="bi bi-hash"></i>
+                        </th>
+                        <th scope="col" style="width: 20%">
+                          <i class="bi bi-file-text me-2"></i>Description
+                        </th>
+                        <th scope="col" style="width: 22%">
+                          <i class="bi bi-terminal me-2"></i>Command
+                        </th>
+                        <th scope="col" style="width: 40%">
+                          <i class="bi bi-check-circle me-2"></i>Output
+                        </th>
+                        {% if show_error  %}
+                          <th scope="col" style="width: 22%">
+                            <i class="bi bi-exclamation-circle me-2"></i>Error
+                          </th>
+                        {% endif %}
+                        <!-- <th scope="col" style="width: 10%">
+                            <i class="bi bi-file-earmark-spreadsheet me2"></i>Sheet Name
+                        </th> -->
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {% for r in results %}
+                      <tr data-sheet="{{ r.sheet }}">
+                        <td class="text-center">
+                          <span class="badge bg-secondary"
+                            >{{ loop.index }}</span
+                          >
+                        </td>
+                        <td>
+                          <strong>{{ r.description }}</strong>
+                        </td>
+                        <td>
+                          <div class="command-cell">
+                            <code class="text-break">{{ r.command }}</code>
+                          </div>
+                        </td>
+                        <td class="output-cell">
+                          {% if r.output %}
+                          {% set trimmed_output = r.output[:50] ~ ("...." if r.output|length > 70 else "") %}
+                          <div class="text-success">
+                            <i class="bi bi-check-circle me-1"></i>
+                            <a href="#"
+                              class="text-success text-decoration-none" 
+                              onclick='showResult({{ r.description|tojson }}, {{ r.output|tojson }})'>
+                              {{ trimmed_output }}
+                            </a>
+                          </div>
+                          {% elif not r.error %}
+                          <span class="text-muted">-</span>
+                          {% endif %}
+                        </td>
+                        {% if show_error  %}
+                          <td class="output-cell">
+                            {% if r.error %}
+                            <div class="text-danger">
+                              <i class="bi bi-x-circle me-1"></i>
+                              {{ r.error }}
+                            </div>
+                            {% elif not r.output %}
+                            <span class="text-muted">-</span>
+                            {% endif %}
+                          </td>
+                        {% endif %}
+                        <!-- <td>
+                          <span class="badge bg-secondary">{{loop.index}}</span>
+                        </td> -->
+                      </tr>
+                      {% endfor %}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <!-------- Modal box for Detail Command ---------->
+    <div class="modal fade" id="resultModal" tabindex="-1" aria-hidden="true">
+      <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header text-white" style="background: linear-gradient(25deg, #667eea, #764ba2);">
+            <h5 class="modal-title text-center" id="resultTitle"></h5>
+            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+          </div>
+          <div class="modal-body">
+            <pre id="resultContent" class="output-pre"></pre>
+          </div>
+          <div class="modal-footer">
+            <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            <button class="btn btn-outline-primary" onclick="copyResult()">Copy</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    document.getElementById("sheetFilter").addEventListener("change", function () {
+      const selected = this.value;
+      const rows = document.querySelectorAll("tbody tr");
+      
+      rows.forEach(row => {
+        if (selected === "all" || row.dataset.sheet === selected) {
+          row.style.display = "";
+        } else {
+          row.style.display = "none";
+        }
+      });
+    });
+
+
+    // show detail for the execute command output
+    function showResult(description, fullOutput) {
+      document.getElementById("resultTitle").textContent = description;
+      document.getElementById("resultContent").textContent = fullOutput;
+
+      let modal = new bootstrap.Modal(document.getElementById("resultModal"));
+      modal.show();
+    }
+
+
+    //download execute results
+    document.getElementById("exportBtn").addEventListener("click", function () {
+        let csv = [["Description","Command","Output","Error","Status","Sheet"]];
+
+        {% for r in results %}
+        csv.push([
+             `"{{ r.description|default('')|replace('"','""') }}"`,
+             `"{{ r.command|default('')|replace('"','""') }}"`,
+             `"{{ r.output|default('')|replace('"','""') }}"`,
+             `"{{ r.error|default('')|replace('"','""') }}"`,
+             `"{{ 'Success' if r.exit_status==0 else 'Failed' }}"`,
+             `"{{ r.sheet|default('')|replace('"','""') }}"`
+        ]);
+        {% endfor %}
+
+        let csvContent = "\uFEFF" + csv.map(e => e.join(",")).join("\n");
+        let blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+        let url = URL.createObjectURL(blob);
+
+        let a = document.createElement("a");
+        a.href = url;
+        a.download = "command_results.csv";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+    });
+
+    </script>
+
+  </body>
+</html>
